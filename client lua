@@ -1,0 +1,456 @@
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local NetworkBridge = ReplicatedStorage:WaitForChild("SandboxNetworkBridge", 15)
+if not NetworkBridge then return end
+
+_G.SandboxSettings = {
+    ESP_Enabled = false,
+    SilentAim_Enabled = false,
+    AimTargetPart = "Head",   
+    FOV_Size = 150,            
+    MaxDistanceCap = 2500,     
+    Flight_Enabled = false,
+    Custom_Speed = 16,         
+    Custom_Jump = 50,          
+    TargetFPS = 120,
+    
+    Menu_Toggle_Key = Enum.KeyCode.F6,
+    
+    Binds = {
+        SilentAim_Enabled = nil,
+        ESP_Enabled = nil,
+        Flight_Enabled = nil
+    }
+}
+
+local playerGui = LocalPlayer:WaitForChild("PlayerGui")
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "DX9SandboxGUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = playerGui
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.new(0, 480, 0, 380)
+mainFrame.Position = UDim2.new(0.5, -240, 0.5, -190)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local uiCorner = Instance.new("UICorner")
+uiCorner.CornerRadius = UDim.new(0, 6)
+uiCorner.Parent = mainFrame
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 30)
+topBar.BackgroundColor3 = Color3.fromRGB(28, 28, 28)
+topBar.BorderSizePixel = 0
+topBar.Parent = mainFrame
+
+local topCorner = Instance.new("UICorner")
+topCorner.CornerRadius = UDim.new(0, 6)
+topCorner.Parent = topBar
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -20, 1, 0)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "DX9ware Sandbox Engine v1.1 [F6 to Hide]"
+title.TextColor3 = Color3.fromRGB(0, 255, 255)
+title.TextSize = 14
+title.Font = Enum.Font.SourceSansBold
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = topBar
+
+local container = Instance.new("ScrollingFrame")
+container.Size = UDim2.new(1, -20, 1, -40)
+container.Position = UDim2.new(0, 10, 0, 35)
+container.BackgroundTransparency = 1
+container.BorderSizePixel = 0
+container.ScrollBarThickness = 4
+container.CanvasSize = UDim2.new(0, 0, 0, 480)
+container.Parent = mainFrame
+
+local uiList = Instance.new("UIListLayout")
+uiList.Padding = UDim.new(0, 10)
+uiList.SortOrder = Enum.SortOrder.LayoutOrder
+uiList.Parent = container
+
+local function CreateToggleWithBind(name, settingKey)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 30)
+    frame.BackgroundTransparency = 1
+    frame.Parent = container
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.5, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = Color3.fromRGB(200, 200, 200)
+    label.TextSize = 14
+    label.Font = Enum.Font.SourceSans
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local button = Instance.new("TextButton")
+    button.Size = UDim2.new(0, 50, 0, 22)
+    button.Position = UDim2.new(1, -135, 0.5, -11)
+    button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    button.Text = "OFF"
+    button.TextColor3 = Color3.fromRGB(255, 100, 100)
+    button.Font = Enum.Font.SourceSansBold
+    button.TextSize = 12
+    button.Parent = frame
+
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 4)
+    corner.Parent = button
+
+    local bindBtn = Instance.new("TextButton")
+    bindBtn.Size = UDim2.new(0, 70, 0, 22)
+    bindBtn.Position = UDim2.new(1, -75, 0.5, -11)
+    bindBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    bindBtn.Text = "[None]"
+    bindBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
+    bindBtn.Font = Enum.Font.SourceSans
+    bindBtn.TextSize = 12
+    bindBtn.Parent = frame
+
+    local bindCorner = Instance.new("UICorner")
+    bindCorner.CornerRadius = UDim.new(0, 4)
+    bindCorner.Parent = bindBtn
+
+    local function updateVisualState()
+        if _G.SandboxSettings[settingKey] then
+            button.BackgroundColor3 = Color3.fromRGB(0, 150, 100)
+            button.Text = "ON"
+            button.TextColor3 = Color3.fromRGB(255, 255, 255)
+        else
+            button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+            button.Text = "OFF"
+            button.TextColor3 = Color3.fromRGB(255, 100, 100)
+        end
+    end
+
+    button.MouseButton1Click:Connect(function()
+        _G.SandboxSettings[settingKey] = not _G.SandboxSettings[settingKey]
+        updateVisualState()
+    end)
+
+    local listeningForBind = false
+    bindBtn.MouseButton1Click:Connect(function()
+        listeningForBind = true
+        bindBtn.Text = "..."
+        bindBtn.TextColor3 = Color3.fromRGB(0, 255, 255)
+    end)
+
+    UserInputService.InputBegan:Connect(function(input, processed)
+        if listeningForBind and input.UserInputType == Enum.UserInputType.Keyboard then
+            listeningForBind = false
+            if input.KeyCode == Enum.KeyCode.Escape then
+                _G.SandboxSettings.Binds[settingKey] = nil
+                bindBtn.Text = "[None]"
+                bindBtn.TextColor3 = Color3.fromRGB(150, 150, 150)
+            else
+                _G.SandboxSettings.Binds[settingKey] = input.KeyCode
+                bindBtn.Text = "[" .. input.KeyCode.Name .. "]"
+                bindBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
+            end
+        elseif not processed and _G.SandboxSettings.Binds[settingKey] == input.KeyCode then
+            _G.SandboxSettings[settingKey] = not _G.SandboxSettings[settingKey]
+            updateVisualState()
+        end
+    end)
+end
+
+local function CreateSlider(name, settingKey, min, max, default)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 45)
+    frame.BackgroundTransparency = 1
+    frame.Parent = container
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 20)
+    label.BackgroundTransparency = 1
+    label.Text = name .. ": " .. tostring(default)
+    label.TextColor3 = Color3.fromRGB(200, 200, 200)
+    label.TextSize = 14
+    label.Font = Enum.Font.SourceSans
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local sliderBg = Instance.new("TextButton")
+    sliderBg.Size = UDim2.new(1, 0, 0, 8)
+    sliderBg.Position = UDim2.new(0, 0, 0, 25)
+    sliderBg.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    sliderBg.Text = ""
+    sliderBg.AutoButtonColor = false
+    sliderBg.Parent = frame
+
+    local bgCorner = Instance.new("UICorner")
+    bgCorner.CornerRadius = UDim.new(0, 4)
+    bgCorner.Parent = sliderBg
+
+    local sliderFill = Instance.new("Frame")
+    local percent = (default - min) / (max - min)
+    sliderFill.Size = UDim2.new(percent, 0, 1, 0)
+    sliderFill.BackgroundColor3 = Color3.fromRGB(0, 255, 255)
+    sliderFill.BorderSizePixel = 0
+    sliderFill.Parent = sliderBg
+
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 4)
+    fillCorner.Parent = sliderFill
+
+    local dragging = false
+
+    local function update(input)
+        local xOffset = math.clamp(input.Position.X - sliderBg.AbsolutePosition.X, 0, sliderBg.AbsoluteSize.X)
+        local calculatedPercent = xOffset / sliderBg.AbsoluteSize.X
+        local rawValue = min + (calculatedPercent * (max - min))
+        local finalValue = math.floor(rawValue)
+        
+        sliderFill.Size = UDim2.new(calculatedPercent, 0, 1, 0)
+        label.Text = name .. ": " .. tostring(finalValue)
+        _G.SandboxSettings[settingKey] = finalValue
+    end
+
+    sliderBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            update(input)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            update(input)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+end
+
+local function CreateDropdown(name, settingKey, options)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 35)
+    frame.BackgroundTransparency = 1
+    frame.Parent = container
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.5, 0, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = Color3.fromRGB(200, 200, 200)
+    label.TextSize = 14
+    label.Font = Enum.Font.SourceSans
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = frame
+
+    local optionIndex = 1
+    local mainBtn = Instance.new("TextButton")
+    mainBtn.Size = UDim2.new(0, 120, 0, 26)
+    mainBtn.Position = UDim2.new(1, -125, 0.5, -13)
+    mainBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+    mainBtn.Text = options[optionIndex]
+    mainBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    mainBtn.Font = Enum.Font.SourceSansBold
+    mainBtn.TextSize = 13
+    mainBtn.Parent = frame
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 4)
+    btnCorner.Parent = mainBtn
+
+    mainBtn.MouseButton1Click:Connect(function()
+        optionIndex = optionIndex + 1
+        if optionIndex > #options then optionIndex = 1 end
+        mainBtn.Text = options[optionIndex]
+        _G.SandboxSettings[settingKey] = options[optionIndex]
+    end)
+end
+
+CreateToggleWithBind("Silent Aim Aimbot", "SilentAim_Enabled")
+CreateDropdown("Silent Aim Target Part", "AimTargetPart", {"Head", "UpperTorso", "LeftUpperLeg", "LeftUpperArm"})
+CreateSlider("Silent Aim FOV Size", "FOV_Size", 30, 400, 150)
+CreateToggleWithBind("2D Box ESP Tracking", "ESP_Enabled")
+CreateToggleWithBind("Movement Modifiers (Fly/Speed)", "Flight_Enabled") 
+CreateSlider("WalkSpeed Custom Velocity", "Custom_Speed", 16, 150, 16)
+CreateSlider("JumpPower Custom Elevation", "Custom_Jump", 50, 350, 50)
+CreateSlider("Framework Max FPS Locker", "TargetFPS", 120, 240, 120)
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if input.KeyCode == _G.SandboxSettings.Menu_Toggle_Key then
+        mainFrame.Visible = not mainFrame.Visible
+    end
+end)
+
+local VisualFOVRing = Drawing.new("Circle")
+VisualFOVRing.Thickness = 2
+VisualFOVRing.Color = Color3.fromRGB(0, 255, 255)
+VisualFOVRing.Filled = false
+VisualFOVRing.Transparency = 1
+
+local ActiveESPBoxes = {}
+
+local function ClearESP(player)
+    if ActiveESPBoxes[player] then
+        ActiveESPBoxes[player].GuiObject:Destroy()
+        ActiveESPBoxes[player] = nil
+    end
+end
+
+local function SetupESPTrack(player)
+    if player == LocalPlayer then return end
+    
+    player.CharacterAdded:Connect(function(char)
+        ClearESP(player)
+        
+        local bGui = Instance.new("BillboardGui")
+        bGui.Size = UDim2.new(4.5, 0, 6, 0)
+        bGui.AlwaysOnTop = true
+        bGui.PlayerToHideFrom = LocalPlayer
+        
+        local boxFrame = Instance.new("Frame")
+        boxFrame.Size = UDim2.new(1, 0, 1, 0)
+        boxFrame.BackgroundTransparency = 1
+        boxFrame.Parent = bGui
+        
+        local borderStroke = Instance.new("UIStroke")
+        borderStroke.Color = Color3.fromRGB(0, 255, 100)
+        borderStroke.Thickness = 2
+        borderStroke.Parent = boxFrame
+        
+        local dynamicLabel = Instance.new("TextLabel")
+        dynamicLabel.Size = UDim2.new(1, 0, 0.4, 0)
+        dynamicLabel.Position = UDim2.new(0, 0, -0.45, 0)
+        dynamicLabel.BackgroundTransparency = 1
+        dynamicLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+        dynamicLabel.TextSize = 13
+        dynamicLabel.Font = Enum.Font.RobotoMono
+        dynamicLabel.Parent = boxFrame
+        
+        bGui.Parent = char:WaitForChild("HumanoidRootPart")
+        ActiveESPBoxes[player] = { GuiObject = bGui, DataLabel = dynamicLabel, Model = char }
+    end)
+    
+    player.CharacterRemoving:Connect(function()
+        ClearESP(player)
+    end)
+end
+
+local clockSample = os.clock()
+RunService.RenderStepped:Connect(function()
+    local targetFrameDelay = 1 / math.clamp(_G.SandboxSettings.TargetFPS, 120, 240)
+    while os.clock() - clockSample < targetFrameDelay do
+    end
+    clockSample = os.clock()
+
+    VisualFOVRing.Radius = _G.SandboxSettings.FOV_Size
+    VisualFOVRing.Position = UserInputService:GetMouseLocation()
+    VisualFOVRing.Visible = _G.SandboxSettings.SilentAim_Enabled
+
+    if _G.SandboxSettings.ESP_Enabled then
+        for player, esphook in pairs(ActiveESPBoxes) do
+            if esphook.Model and esphook.Model:FindFirstChild("HumanoidRootPart") and esphook.Model:FindFirstChild("Humanoid") then
+                local tRoot = esphook.Model.HumanoidRootPart
+                local tHum = esphook.Model.Humanoid
+                local distanceStuds = math.floor((LocalPlayer.Character.HumanoidRootPart.Position - tRoot.Position).Magnitude)
+                
+                local weaponName = "Fists/Unarmed"
+                local foundTool = esphook.Model:FindFirstChildOfClass("Tool")
+                if foundTool then
+                    weaponName = foundTool.Name
+                end
+                
+                if distanceStuds <= _G.SandboxSettings.MaxDistanceCap then
+                    esphook.GuiObject.Enabled = true
+                    esphook.DataLabel.Text = string.format("Gun: %s\nRange: %d Studs\nHealth: %d/%d", weaponName, distanceStuds, tHum.Health, tHum.MaxHealth)
+                else
+                    esphook.GuiObject.Enabled = false
+                end
+            else
+                ClearESP(player)
+            end
+        end
+    else
+        for _, esphook in pairs(ActiveESPBoxes) do
+            esphook.GuiObject.Enabled = false
+        end
+    end
+end)
+
+local function FindOptimalTarget()
+    local focalPoint = UserInputService:GetMouseLocation()
+    local idealTarget = nil
+    local minimumScreenDistance = _G.SandboxSettings.FOV_Size
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Humanoid") then
+            if player.Character.Humanoid.Health > 0 and player.Character:FindFirstChild(_G.SandboxSettings.AimTargetPart) then
+                local chosenPart = player.Character[_G.SandboxSettings.AimTargetPart]
+                local screenCoord, isVisibleOnScreen = Camera:WorldToViewportPoint(chosenPart.Position)
+                
+                if isVisibleOnScreen then
+                    local screenMag = (Vector2.new(screenCoord.X, screenCoord.Y) - focalPoint).Magnitude
+                    local worldMag = (LocalPlayer.Character.HumanoidRootPart.Position - chosenPart.Position).Magnitude
+                    
+                    if screenMag < minimumScreenDistance and worldMag <= _G.SandboxSettings.MaxDistanceCap then
+                        minimumScreenDistance = screenMag
+                        idealTarget = player.Character
+                    end
+                end
+            end
+        end
+    end
+    return idealTarget
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and _G.SandboxSettings.SilentAim_Enabled then
+        local targetUnit = FindOptimalTarget()
+        if targetUnit then
+            NetworkBridge:FireServer("ValidateHitscan", {
+                Target = targetUnit,
+                Part = _G.SandboxSettings.AimTargetPart,
+                DamageAmount = 34
+            })
+        end
+    end
+end)
+
+task.spawn(function()
+    while task.wait(1) do
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("Humanoid") and _G.SandboxSettings.Flight_Enabled then
+            NetworkBridge:FireServer("SyncModifiers", {
+                Speed = _G.SandboxSettings.Custom_Speed,
+                Jump = _G.SandboxSettings.Custom_Jump
+                })
+        end
+    end
+end)
+
+task.spawn(function()
+    local lastState = false
+    while task.wait(0.5) do
+        if _G.SandboxSettings.Flight_Enabled ~= lastState then
+            lastState = _G.SandboxSettings.Flight_Enabled
+            NetworkBridge:FireServer("UpdateMovementState", { Active = lastState })
+        end
+    end
+end)
+
+for _, p in pairs(Players:GetPlayers()) do SetupESPTrack(p) end
+Players.PlayerAdded:Connect(SetupESPTrack)
+Players.PlayerRemoving:Connect(ClearESP)
