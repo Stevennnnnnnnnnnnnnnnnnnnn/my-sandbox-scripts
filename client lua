@@ -11,7 +11,7 @@ if not NetworkBridge then return end
 _G.SandboxSettings = {
     ESP_Enabled = false,
     SilentAim_Enabled = false,
-    AutoShoot_Enabled = true,  -- Automatically fires when an enemy enters your FOV ring
+    AutoShoot_Enabled = true,  
     AimTargetPart = "Head",   
     FOV_Size = 150,            
     MaxDistanceCap = 2500,     
@@ -280,6 +280,7 @@ local function CreateDropdown(name, settingKey, options)
         _G.SandboxSettings[settingKey] = options[optionIndex]
     end)
 end
+
 CreateToggleWithBind("Silent Aim Engine", "SilentAim_Enabled")
 CreateToggleWithBind("Wallbang Auto-Shoot Mode", "AutoShoot_Enabled")
 CreateDropdown("Aim Targeting Position", "AimTargetPart", {"Head", "UpperTorso", "LeftUpperLeg", "LeftUpperArm"})
