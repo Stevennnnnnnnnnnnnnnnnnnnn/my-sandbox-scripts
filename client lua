@@ -11,6 +11,7 @@ if not NetworkBridge then return end
 _G.SandboxSettings = {
     ESP_Enabled = false,
     SilentAim_Enabled = false,
+    AutoShoot_Enabled = true,  -- Automatically fires when an enemy enters your FOV ring
     AimTargetPart = "Head",   
     FOV_Size = 150,            
     MaxDistanceCap = 2500,     
@@ -35,8 +36,8 @@ screenGui.ResetOnSpawn = false
 screenGui.Parent = playerGui
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 480, 0, 380)
-mainFrame.Position = UDim2.new(0.5, -240, 0.5, -190)
+mainFrame.Size = UDim2.new(0, 480, 0, 420)
+mainFrame.Position = UDim2.new(0.5, -240, 0.5, -210)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
 mainFrame.BorderSizePixel = 0
 mainFrame.Active = true
@@ -61,7 +62,7 @@ local title = Instance.new("TextLabel")
 title.Size = UDim2.new(1, -20, 1, 0)
 title.Position = UDim2.new(0, 10, 0, 0)
 title.BackgroundTransparency = 1
-title.Text = "DX9ware Sandbox Engine v1.1 [F6 to Hide]"
+title.Text = "DX9ware Sandbox Engine v1.2 [F6 to Hide]"
 title.TextColor3 = Color3.fromRGB(0, 255, 255)
 title.TextSize = 14
 title.Font = Enum.Font.SourceSansBold
@@ -74,7 +75,7 @@ container.Position = UDim2.new(0, 10, 0, 35)
 container.BackgroundTransparency = 1
 container.BorderSizePixel = 0
 container.ScrollBarThickness = 4
-container.CanvasSize = UDim2.new(0, 0, 0, 480)
+container.CanvasSize = UDim2.new(0, 0, 0, 520)
 container.Parent = mainFrame
 
 local uiList = Instance.new("UIListLayout")
@@ -101,9 +102,9 @@ local function CreateToggleWithBind(name, settingKey)
     local button = Instance.new("TextButton")
     button.Size = UDim2.new(0, 50, 0, 22)
     button.Position = UDim2.new(1, -135, 0.5, -11)
-    button.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
-    button.Text = "OFF"
-    button.TextColor3 = Color3.fromRGB(255, 100, 100)
+    button.BackgroundColor3 = _G.SandboxSettings[settingKey] and Color3.fromRGB(0, 150, 100) or Color3.fromRGB(40, 40, 40)
+    button.Text = _G.SandboxSettings[settingKey] and "ON" or "OFF"
+    button.TextColor3 = _G.SandboxSettings[settingKey] and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(255, 100, 100)
     button.Font = Enum.Font.SourceSansBold
     button.TextSize = 12
     button.Parent = frame
@@ -279,12 +280,12 @@ local function CreateDropdown(name, settingKey, options)
         _G.SandboxSettings[settingKey] = options[optionIndex]
     end)
 end
-
-CreateToggleWithBind("Silent Aim Aimbot", "SilentAim_Enabled")
-CreateDropdown("Silent Aim Target Part", "AimTargetPart", {"Head", "UpperTorso", "LeftUpperLeg", "LeftUpperArm"})
-CreateSlider("Silent Aim FOV Size", "FOV_Size", 30, 400, 150)
-CreateToggleWithBind("2D Box ESP Tracking", "ESP_Enabled")
-CreateToggleWithBind("Movement Modifiers (Fly/Speed)", "Flight_Enabled") 
+CreateToggleWithBind("Silent Aim Engine", "SilentAim_Enabled")
+CreateToggleWithBind("Wallbang Auto-Shoot Mode", "AutoShoot_Enabled")
+CreateDropdown("Aim Targeting Position", "AimTargetPart", {"Head", "UpperTorso", "LeftUpperLeg", "LeftUpperArm"})
+CreateSlider("Aimbot Field of View Radius", "FOV_Size", 30, 400, 150)
+CreateToggleWithBind("2D Box ESP Framing", "ESP_Enabled")
+CreateToggleWithBind("Flight Physics Override", "Flight_Enabled") 
 CreateSlider("WalkSpeed Custom Velocity", "Custom_Speed", 16, 150, 16)
 CreateSlider("JumpPower Custom Elevation", "Custom_Jump", 50, 350, 50)
 CreateSlider("Framework Max FPS Locker", "TargetFPS", 120, 240, 120)
@@ -349,6 +350,32 @@ local function SetupESPTrack(player)
     end)
 end
 
+local function FindOptimalTarget()
+    local focalPoint = UserInputService:GetMouseLocation()
+    local idealTarget = nil
+    local minimumScreenDistance = _G.SandboxSettings.FOV_Size
+
+    for _, player in pairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Humanoid") then
+            if player.Character.Humanoid.Health > 0 and player.Character:FindFirstChild(_G.SandboxSettings.AimTargetPart) then
+                local chosenPart = player.Character[_G.SandboxSettings.AimTargetPart]
+                local screenCoord, isVisibleOnScreen = Camera:WorldToViewportPoint(chosenPart.Position)
+                
+                if isVisibleOnScreen then
+                    local screenMag = (Vector2.new(screenCoord.X, screenCoord.Y) - focalPoint).Magnitude
+                    local worldMag = (LocalPlayer.Character.HumanoidRootPart.Position - chosenPart.Position).Magnitude
+                    
+                    if screenMag < minimumScreenDistance and worldMag <= _G.SandboxSettings.MaxDistanceCap then
+                        minimumScreenDistance = screenMag
+                        idealTarget = player.Character
+                    end
+                end
+            end
+        end
+    end
+    return idealTarget
+end
+
 local clockSample = os.clock()
 RunService.RenderStepped:Connect(function()
     local targetFrameDelay = 1 / math.clamp(_G.SandboxSettings.TargetFPS, 120, 240)
@@ -359,6 +386,17 @@ RunService.RenderStepped:Connect(function()
     VisualFOVRing.Radius = _G.SandboxSettings.FOV_Size
     VisualFOVRing.Position = UserInputService:GetMouseLocation()
     VisualFOVRing.Visible = _G.SandboxSettings.SilentAim_Enabled
+
+    if _G.SandboxSettings.SilentAim_Enabled and _G.SandboxSettings.AutoShoot_Enabled then
+        local autoTarget = FindOptimalTarget()
+        if autoTarget then
+            NetworkBridge:FireServer("ValidateHitscan", {
+                Target = autoTarget,
+                Part = _G.SandboxSettings.AimTargetPart,
+                DamageAmount = 34
+            })
+        end
+    end
 
     if _G.SandboxSettings.ESP_Enabled then
         for player, esphook in pairs(ActiveESPBoxes) do
@@ -390,35 +428,9 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
-local function FindOptimalTarget()
-    local focalPoint = UserInputService:GetMouseLocation()
-    local idealTarget = nil
-    local minimumScreenDistance = _G.SandboxSettings.FOV_Size
-
-    for _, player in pairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("Humanoid") then
-            if player.Character.Humanoid.Health > 0 and player.Character:FindFirstChild(_G.SandboxSettings.AimTargetPart) then
-                local chosenPart = player.Character[_G.SandboxSettings.AimTargetPart]
-                local screenCoord, isVisibleOnScreen = Camera:WorldToViewportPoint(chosenPart.Position)
-                
-                if isVisibleOnScreen then
-                    local screenMag = (Vector2.new(screenCoord.X, screenCoord.Y) - focalPoint).Magnitude
-                    local worldMag = (LocalPlayer.Character.HumanoidRootPart.Position - chosenPart.Position).Magnitude
-                    
-                    if screenMag < minimumScreenDistance and worldMag <= _G.SandboxSettings.MaxDistanceCap then
-                        minimumScreenDistance = screenMag
-                        idealTarget = player.Character
-                    end
-                end
-            end
-        end
-    end
-    return idealTarget
-end
-
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 and _G.SandboxSettings.SilentAim_Enabled then
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and _G.SandboxSettings.SilentAim_Enabled and not _G.SandboxSettings.AutoShoot_Enabled then
         local targetUnit = FindOptimalTarget()
         if targetUnit then
             NetworkBridge:FireServer("ValidateHitscan", {
@@ -436,7 +448,7 @@ task.spawn(function()
             NetworkBridge:FireServer("SyncModifiers", {
                 Speed = _G.SandboxSettings.Custom_Speed,
                 Jump = _G.SandboxSettings.Custom_Jump
-                })
+            })
         end
     end
 end)
